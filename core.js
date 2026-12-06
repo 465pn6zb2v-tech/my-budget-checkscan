@@ -31,5 +31,25 @@ function lines(receipts,learned={}){return receipts.flatMap(r=>{let s=sum(r.item
 function filterLines(a,f){return a.filter(i=>(!f.start||i.date>=f.start)&&(!f.end||i.date<=f.end)&&(!f.cat||i.category===f.cat||i.category.startsWith(f.cat+'/'))&&(!f.store||i.store===f.store)&&(!f.q||norm(i.name+' '+i.raw).includes(norm(f.q))));}
 function savings(rs){let discount=0,bonus=0,dn=0,bn=0;for(let r of rs){if(r.total<0)continue;let d=r.discount;if(d==null&&r.items.length&&r.items.every(i=>i.discount!=null))d=sum(r.items.map(i=>i.discount));if(d!=null){discount=sum([discount,d]);dn++;}if(r.bonus!=null){bonus=sum([bonus,r.bonus]);bn++;}}return {discount,bonus,dn,bn,eligible:rs.filter(r=>r.total>=0).length};}
 function categoryPaths(ls=[]){return [...new Set([...paths(),...extra.map(x=>x[1]),...Object.values(fallback),unknown,...ls.map(i=>i.category)].flatMap(p=>p.split('/').map((_,i,a)=>a.slice(0,i+1).join('/'))))].sort((a,b)=>a.localeCompare(b,'ru'));}
-const api={norm,fmt,money,day,validDate,sum,classify,importRows,validateReceipt,merge,lines,filterLines,savings,categoryPaths};if(typeof module!=='undefined')module.exports=api;else root.Budget=api;
+
+function compareMonths(receipts,month,today=day()){
+  const dates=receipts.filter(r=>r.date<=today).map(r=>r.date).sort();
+  const current=receipts.filter(r=>r.date.startsWith(month)&&r.date<=today);
+  if(!current.length)return {kind:'none'};
+  const [y,m]=month.split('-').map(Number);
+  const pd=new Date(Date.UTC(y,m-2,1));
+  const previous=pd.toISOString().slice(0,7),prev=receipts.filter(r=>r.date.startsWith(previous));
+  if(!prev.length)return {kind:'none'};
+  // A receipt date is not evidence that the whole export period is covered.
+  if(dates[0]>previous+'-01')return {kind:'limited'};
+  const end=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+  const maxCurrent=current.map(r=>r.date).sort().at(-1);
+  const partial=month===today.slice(0,7)||dates.at(-1)<end;
+  const lastDay=partial?Math.min(Number(maxCurrent.slice(8,10)),new Date(Date.UTC(y,m-1,0)).getUTCDate()):null;
+  const take=rs=>partial?rs.filter(r=>Number(r.date.slice(8,10))<=lastDay):rs;
+  const a=take(current),b=take(prev),n=sum(a.map(r=>r.total)),p=sum(b.map(r=>r.total));
+  if(!a.length||!b.length||p<=0||n<0)return {kind:'none'};
+  return {kind:partial?'partial':'full',lastDay,current:n,previous:p,percent:(n-p)/p*100};
+}
+const api={compareMonths,norm,fmt,money,day,validDate,sum,classify,importRows,validateReceipt,merge,lines,filterLines,savings,categoryPaths};if(typeof module!=='undefined')module.exports=api;else root.Budget=api;
 })(globalThis);

@@ -30,4 +30,11 @@ test('frozen berries not sweets',()=>assert.match(B.classify('Малина за�
 test('cake candles not food',()=>assert.match(B.classify('Свечи для торта','','').category,/Подарки/));
 test('sugar not juice',()=>assert.match(B.classify('Сахар песок 800г','','').category,/Бакалея/));
 test('transfer not beverage',()=>assert.match(B.classify('Сумма перевода к выплате','','').category,/Финансовые операции/));
+
+const monthly=(date,total)=>({date,total});
+test('partial month compares equal days, not full previous month',()=>{let c=B.compareMonths([monthly('2026-10-12',10),monthly('2026-11-03',100),monthly('2026-11-30',1000),monthly('2026-12-04',80)],'2026-12','2026-12-06');assert.equal(c.kind,'partial');assert.equal(c.lastDay,4);assert.equal(c.previous,100);assert.equal(c.current,80);assert.equal(c.percent,-20)});
+test('do not compare with unbracketed first month',()=>assert.equal(B.compareMonths([monthly('2026-10-19',100),monthly('2026-11-03',200)],'2026-11','2026-12-06').kind,'limited'));
+test('full historical months compared only within observed span',()=>{let c=B.compareMonths([monthly('2026-09-10',10),monthly('2026-10-03',100),monthly('2026-11-03',200),monthly('2026-12-04',1)],'2026-11','2026-12-06');assert.equal(c.kind,'full');assert.equal(c.percent,100)});
+test('no prior receipts in matched interval',()=>assert.equal(B.compareMonths([monthly('2026-10-12',1),monthly('2026-11-30',100),monthly('2026-12-04',80)],'2026-12','2026-12-06').kind,'none'));
+test('February comparison is capped at matching days',()=>{let c=B.compareMonths([monthly('2026-01-05',1),monthly('2026-02-28',100),monthly('2026-03-28',70),monthly('2026-03-30',999)],'2026-03','2026-03-31');assert.equal(c.lastDay,28);assert.equal(c.current,70);assert.equal(c.previous,100)});
 console.log(tests+' tests passed');
