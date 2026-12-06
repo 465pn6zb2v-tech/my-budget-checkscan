@@ -37,4 +37,12 @@ test('do not compare with unbracketed first month',()=>assert.equal(B.compareMon
 test('full historical months compared only within observed span',()=>{let c=B.compareMonths([monthly('2026-09-10',10),monthly('2026-10-03',100),monthly('2026-11-03',200),monthly('2026-12-04',1)],'2026-11','2026-12-06');assert.equal(c.kind,'full');assert.equal(c.percent,100)});
 test('no prior receipts in matched interval',()=>assert.equal(B.compareMonths([monthly('2026-10-12',1),monthly('2026-11-30',100),monthly('2026-12-04',80)],'2026-12','2026-12-06').kind,'none'));
 test('February comparison is capped at matching days',()=>{let c=B.compareMonths([monthly('2026-01-05',1),monthly('2026-02-28',100),monthly('2026-03-28',70),monthly('2026-03-30',999)],'2026-03','2026-03-31');assert.equal(c.lastDay,28);assert.equal(c.current,70);assert.equal(c.previous,100)});
+
+test('bird feed even when bird precedes feed',()=>assert.match(B.classify('РИО корм для волнистых попугаев','Животные','').category,/Домашние животные\/Птицы\/Корм/));
+test('bird feed with abbreviated name',()=>assert.match(B.classify('Корм попуг. для линьки','','').category,/Домашние животные/));
+test('paper muffin molds are household goods',()=>assert.match(B.classify('Формы для кексов бумажные','','').category,/Формы для выпечки/));
+test('springform pan is household goods',()=>assert.match(B.classify('Форма для выпечки разъемная','','').category,/Формы для выпечки/));
+test('food drying rings are bakery',()=>assert.match(B.classify('Сушка простая 0,5кг','','').category,/Сушки и баранки/));
+test('sушка белья is not bakery',()=>assert.equal(B.classify('Сушка для белья','','').category==='Продукты питания/Хлебобулочные изделия/Сушки и баранки',false));
+test('surgical cotton overrides incorrect sweets source',()=>assert.match(B.classify('Вата нестерильная хирургическая','Чай и сладкое','').category,/Здоровье/));
 console.log(tests+' tests passed');
