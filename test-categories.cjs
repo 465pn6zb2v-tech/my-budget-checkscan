@@ -1,0 +1,24 @@
+const A=require('node:assert/strict'),F=require('./finance'),B=require('./core');let n=0;function test(name,fn){fn();n++;console.log('PASS '+name)}
+const row=(key,category='Продукты/Овощи',raw='Огурцы',store='Магазин',index=0)=>({key,index,category,raw,name:raw,store,date:'2026-12-01',amount:100});
+const lines=[row('a'),row('b'),row('c','Продукты/Овощи','Огурцы','Другой'),row('manual:1','Продукты/Овощи','Огурцы','Магазин'),row('d','Нераспределённое','','Магазин',-1)];
+const choose=ids=>ids.map(i=>F.lineId(lines[i]));
+test('legacy finance loads',()=>{let x=F.empty();delete x.lineEdits;delete x.productEdits;A.deepEqual(F.normalize(x),F.empty())});
+test('new category with no purchases',()=>{let x=F.edit(undefined,'custom',{category:'Дом/Посуда'});A.equal(F.catalog([],x).includes('Дом/Посуда'),true)});
+test('one line does not affect similar',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда');let a=F.displayLines(lines,x);A.equal(a[0].category,'Еда');A.equal(a[1].category,'Продукты/Овощи');A.equal(B.sum(a.map(i=>i.amount)),500);A.equal(lines[0].category,'Продукты/Овощи')});
+test('bulk includes manual and preserves totals',()=>{let x=F.assign(undefined,lines,choose([0,3]),'Еда');let a=F.displayLines(lines,x);A.equal(a[3].category,'Еда');A.equal(a.filter(i=>i.category==='Еда').length,2);A.equal(B.sum(a.map(i=>i.amount)),500)});
+test('same product scope only same store future too',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда','product');let a=F.displayLines([...lines,row('future')],x);A.equal(a[1].category,'Еда');A.equal(a[2].category,'Продукты/Овощи');A.equal(a.at(-1).category,'Еда')});
+test('single exception after product rule',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда','product');x=F.assign(x,lines,choose([1]),'Другое');A.equal(F.displayLines(lines,x)[1].category,'Другое')});
+test('explicit all matching supersedes previous exception',()=>{let x=F.assign(undefined,lines,choose([0]),'Другое');x=F.assign(x,lines,choose([1]),'Еда','product');A.equal(F.displayLines(lines,x)[0].category,'Еда')});
+test('rename line name preserved during later bulk move',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда','line','Огурец');x=F.assign(x,lines,choose([0]),'Другое');A.equal(F.displayLines(lines,x)[0].name,'Огурец')});
+test('cannot move unallocated remainder',()=>A.throws(()=>F.assign(undefined,lines,choose([4]),'Еда')));
+test('unknown id rejected',()=>A.throws(()=>F.assign(undefined,lines,['["missing",0]'],'Еда')));
+test('category rename follows assigned purchases',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда/Овощи');x=F.edit(x,'rule',{from:'Еда',to:'Питание'});A.equal(F.displayLines(lines,x)[0].category,'Питание/Овощи')});
+test('delete entire branch moves all into chosen category',()=>{let x=F.edit(undefined,'rule',{from:'Продукты',to:'Еда',flatten:true});A.equal(F.displayLines(lines,x)[0].category,'Еда');A.equal(F.catalog(['Продукты/Овощи'],x).includes('Продукты'),false);A.equal(F.catalog(['Продукты/Овощи'],x).includes('Еда/Овощи'),false)});
+test('delete child to parent',()=>{let x=F.edit(undefined,'rule',{from:'Продукты/Овощи',to:'Продукты',flatten:true});A.equal(F.displayLines(lines,x)[0].category,'Продукты')});
+test('delete transfers limit exactly',()=>{let x=F.edit(undefined,'limit',{month:'2026-12',category:'Продукты/Овощи',amount:200});x=F.edit(x,'rule',{from:'Продукты',to:'Еда',flatten:true});A.equal(x.plans[0].limits[0].category,'Еда');A.equal(x.plans[0].limits[0].amount,200)});
+test('duplicate limit deletion rejected',()=>{let x=F.edit(undefined,'limit',{month:'2026-12',category:'Продукты/Овощи',amount:200});x=F.edit(x,'limit',{month:'2026-12',category:'Продукты',amount:300});A.throws(()=>F.edit(x,'rule',{from:'Продукты',to:'Еда',flatten:true}))});
+test('backup restores edits',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда');A.equal(F.displayLines(lines,F.merge(undefined,x).finance)[0].category,'Еда')});
+test('backup does not resurrect cleared override',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда'),y=F.clearLine(x,lines[0]);A.equal(F.displayLines(lines,F.merge(y,x).finance)[0].category,'Продукты/Овощи')});
+test('backup local conflicts preserved',()=>{let x=F.assign(undefined,lines,choose([0]),'Еда'),y=F.assign(undefined,lines,choose([0]),'Дом');A.equal(F.displayLines(lines,F.merge(x,y).finance)[0].category,'Еда')});
+test('moved expenses and budgets reconcile',()=>{let x=F.assign(undefined,lines,choose([0,1]),'Еда');x=F.edit(x,'limit',{month:'2026-12',category:'Еда',amount:300});let s=F.summary(x,F.displayLines(lines,x),'2026-12');A.equal(s.spent,500);A.equal(s.limits[0].spent,200)});
+console.log(n+' category tests passed');
