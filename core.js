@@ -51,5 +51,29 @@ function compareMonths(receipts,month,today=day()){
   if(!a.length||!b.length||p<=0||n<0)return {kind:'none'};
   return {kind:partial?'partial':'full',lastDay,current:n,previous:p,percent:(n-p)/p*100};
 }
-const api={compareMonths,norm,fmt,money,day,validDate,sum,classify,importRows,validateReceipt,merge,lines,filterLines,savings,categoryPaths};if(typeof module!=='undefined')module.exports=api;else root.Budget=api;
+
+const manualPayments={unknown:'Не указан',card:'Карта / безналичные',cash:'Наличные',transfer:'Перевод'};
+function manualValidate(r){
+ if(!r||typeof r.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(r.id))throw Error('Некорректный идентификатор покупки');
+ if(r.deleted===true)return {id:r.id,deleted:true};
+ const name=text(r.name),store=text(r.store),category=text(r.category),note=text(r.note);
+ if(!name||name.length>250||store.length>150||note.length>500||category.length>300||category&&category.split('/').some(x=>!x.trim())||!validDate(r.date)||!Number.isSafeInteger(r.amount)||r.amount<=0||!Object.hasOwn(manualPayments,r.payment)||r.qty!==null&&(!Number.isFinite(r.qty)||r.qty<=0||r.qty>1000000))throw Error('Проверь название, дату, сумму и количество');
+ return {id:r.id,name,store,category,note,date:r.date,amount:r.amount,payment:r.payment,qty:r.qty};
+}
+function manualNormalize(a){if(a==null)return [];if(!Array.isArray(a)||a.length>50000)throw Error('Некорректные ручные покупки');const seen=new Set();return a.map(r=>{const v=manualValidate(r);if(seen.has(v.id))throw Error('Повтор идентификатора покупки');seen.add(v.id);return v})}
+function manualActive(a){return (a||[]).filter(r=>!r.deleted)}
+function manualEdit(a,data){a=manualNormalize(a);const r=manualValidate({...data,id:data.id||uid()});if(data.id&&!manualActive(a).some(x=>x.id===data.id))throw Error('Покупка не найдена');const next=manualNormalize([...a.filter(x=>x.id!==r.id),r]);sum(manualActive(next).map(x=>x.amount));return next}
+function manualDelete(a,id){return manualEdit(a,{id,deleted:true})}
+function manualMerge(a,b){a=manualNormalize(a);b=manualNormalize(b);const m=new Map(a.map(r=>[r.id,r]));let conflicts=0;for(const r of b){if(!m.has(r.id))m.set(r.id,r);else if(JSON.stringify(m.get(r.id))!==JSON.stringify(r))conflicts++}const rows=manualNormalize([...m.values()]);sum(manualActive(rows).map(x=>x.amount));return {rows,conflicts}}
+function manualLines(a,learned={}){return manualActive(a).map(r=>{const c=classify(r.name,'',r.store,learned);return {key:'manual:'+r.id,manual:true,id:r.id,index:0,raw:r.name,name:r.name,category:r.category||c.category,classification:r.category?'manual':c.classification,date:r.date,store:r.store||'Магазин не указан',amount:r.amount,qty:r.qty,payment:r.payment,note:r.note}})}
+function manualMatches(r,receipts){
+ if(!r||r.deleted)return [];
+ return receipts.filter(c=>c.date===r.date&&c.total>=0&&(
+  c.total===r.amount&&(!r.store||norm(c.store)===norm(r.store))||
+  c.items.some(i=>i.amount===r.amount&&(norm(i.raw)===norm(r.name)||r.store&&norm(c.store)===norm(r.store)))
+ ));
+}
+function manualWarnings(a,receipts){return manualActive(a).filter(r=>manualMatches(r,receipts).length)}
+
+const api={manualPayments,manualNormalize,manualActive,manualEdit,manualDelete,manualMerge,manualLines,manualMatches,manualWarnings,compareMonths,norm,fmt,money,day,validDate,sum,classify,importRows,validateReceipt,merge,lines,filterLines,savings,categoryPaths};if(typeof module!=='undefined')module.exports=api;else root.Budget=api;
 })(globalThis);

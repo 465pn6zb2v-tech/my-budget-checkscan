@@ -1,0 +1,26 @@
+const A=require('node:assert/strict'),B=require('./core'),F=require('./finance');
+let n=0;function test(name,fn){fn();n++;console.log('PASS '+name)}
+const r={name:'Огурцы',store:'Тест',category:'',note:'',date:'2026-12-01',amount:12345,payment:'cash',qty:null};
+const rec={key:'1:2:3',store:'Тест',date:r.date,total:r.amount,items:[{raw:r.name,source:'',qty:1,unitPrice:r.amount,amount:r.amount}]};
+const create=()=>B.manualEdit(undefined,r);
+test('old state empty',()=>A.equal(B.manualNormalize(undefined).length,0));
+test('save and auto classify exact cents',()=>{const a=create(),l=B.manualLines(a)[0];A.equal(l.amount,12345);A.equal(l.category,'Продукты питания/Овощи/Огурцы');A.equal(l.payment,'cash');A.equal(l.manual,true)});
+test('unknown quantity stays unknown',()=>A.equal(B.manualLines(create())[0].qty,null));
+test('explicit category preserved',()=>A.equal(B.manualLines(B.manualEdit(undefined,{...r,category:'Дом и быт'}))[0].category,'Дом и быт'));
+test('zero rejected',()=>A.throws(()=>B.manualEdit(undefined,{...r,amount:0})));
+test('fractional kopecks rejected',()=>A.throws(()=>B.manualEdit(undefined,{...r,amount:10.1})));
+test('bad date rejected',()=>A.throws(()=>B.manualEdit(undefined,{...r,date:'2026-02-30'})));
+test('bad payment rejected',()=>A.throws(()=>B.manualEdit(undefined,{...r,payment:'bad'})));
+test('bad quantity rejected',()=>A.throws(()=>B.manualEdit(undefined,{...r,qty:-1})));
+test('edit does not duplicate',()=>{let a=create();a=B.manualEdit(a,{...a[0],amount:800});A.equal(a.length,1);A.equal(a[0].amount,800)});
+test('deleting manual keeps fiscal receipt',()=>{let a=create();a=B.manualDelete(a,a[0].id);A.equal(B.manualLines(a).length,0);A.equal(B.lines([rec])[0].amount,12345)});
+test('backup stale record not resurrected',()=>{let a=create(),b=B.manualDelete(a,a[0].id);A.equal(B.manualActive(B.manualMerge(b,a).rows).length,0)});
+test('backup roundtrip no duplicate',()=>{let a=create();A.equal(B.manualMerge(a,JSON.parse(JSON.stringify(a))).rows.length,1)});
+test('possible fiscal duplicate detected',()=>A.equal(B.manualWarnings(create(),[rec]).length,1));
+test('different date not duplicate',()=>A.equal(B.manualMatches(r,[{...rec,date:'2026-12-02'}]).length,0));
+test('manual entry not a fiscal receipt',()=>{let a=create();A.throws(()=>B.validateReceipt(a[0]));A.equal(B.savings([rec]).eligible,1)});
+test('all expenses included in plan',()=>{let x=F.edit(undefined,'plan',{month:'2026-12',total:50000});let a=[...B.lines([rec]),...B.manualLines(B.manualEdit(undefined,{...r,amount:1000}))];let s=F.summary(x,a,'2026-12');A.equal(s.spent,13345);A.equal(s.remaining,36655)});
+test('category filter includes manual line',()=>A.equal(B.filterLines(B.manualLines(create()),{cat:'Продукты питания'}).length,1));
+test('manual category rename applies',()=>{let x=F.edit(undefined,'rule',{from:'Продукты питания',to:'Еда'});A.equal(F.displayLines(B.manualLines(create()),x)[0].category,'Еда/Овощи/Огурцы')});
+test('duplicate ids rejected',()=>{let a=create();A.throws(()=>B.manualNormalize([...a,...a]))});
+console.log(n+' manual tests passed');

@@ -35,3 +35,7 @@
 #mc hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 @media(max-width:899px){.nav button{font-size:clamp(9px,2.4vw,12px);padding-inline:1px;overflow-wrap:normal;min-width:0}.finance-grid h2{overflow-wrap:anywhere}}
 @media(max-width:360px){.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.nav button{max-width:none;min-height:38px;font-size:11px}.shell{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}}
+
+.hero .actions button[data-manual]{background:transparent;color:inherit;border:1px solid #cbe3da}.hero .actions button[data-manual]:hover{background:rgba(255,255,255,.1)}
+#mc details input{min-width:0;max-width:100%}#mc details summary{cursor:pointer;padding:12px 0}#manSuggestion{margin-top:0}
+@media(max-width:600px){.filter label:has(#q),.filter .actions{grid-column:1/-1}.filter .actions button{overflow-wrap:normal;word-break:normal}.hero .actions{flex-direction:column}.hero .actions button{width:100%}}
